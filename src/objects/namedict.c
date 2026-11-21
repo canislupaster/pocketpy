@@ -1,4 +1,6 @@
 #include "pocketpy/objects/namedict.h"
+#include "pocketpy/common/name.h"
+#include "pocketpy/common/str.h"
 #include "pocketpy/common/utils.h"
 
 #include <stdint.h>
@@ -18,7 +20,7 @@ uintptr_t ThomasWangInt32Hash(void* Ptr) {
     return Value;
 }
 
-#define HASH_KEY(__k) ThomasWangInt32Hash(__k)
+#define HASH_KEY(__k) c11_sv__hash(py_name2sv(__k))
 
 #define HASH_PROBE_0(__k, ok, i)                                                                   \
     ok = false;                                                                                    \

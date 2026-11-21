@@ -81,9 +81,7 @@ static bool unpack_dict_to_buffer(py_Ref key, py_Ref val, void* ctx) {
     return TypeError("keywords must be strings, not '%t'", key->type);
 }
 
-static bool binaryop_isnum(const py_TValue* v) {
-    return v->type == tp_int || v->type == tp_float;
-}
+static bool binaryop_isnum(const py_TValue* v) { return v->type == tp_int || v->type == tp_float; }
 
 static py_f64 binaryop_tof64(const py_TValue* v) {
     return v->type == tp_int ? (py_f64)v->_i64 : v->_f64;
@@ -108,17 +106,34 @@ __NEXT_FRAME:
 __NEXT_STEP:
     byte = co_codes[frame->ip];
 
-    if(self->trace_info.func) {
-        bool is_virtual = byte.op == OP_RETURN_VALUE && byte.arg == BC_RETURN_VIRTUAL;
-        if(!is_virtual) {
-            SourceLocation loc = Frame__source_location(frame);
-            SourceLocation prev_loc = self->trace_info.prev_loc;
-            if(loc.lineno != prev_loc.lineno || loc.src != prev_loc.src) {
-                if(prev_loc.src) PK_DECREF(prev_loc.src);
-                PK_INCREF(loc.src);
-                self->trace_info.prev_loc = loc;
-                self->trace_info.func(frame, TRACE_EVENT_LINE);
-            }
+    if(++self->bytecode_executed > self->bytecode_limit) {
+        const uint64_t current_bytecode_executed = self->bytecode_executed;
+        self->bytecode_executed = 0;
+
+        if(self->exc_on_bytecode_limit) {
+            TimeoutError(
+                "Bytecode limit %i reached, are you sure you're not stuck in an infinite loop?",
+                self->bytecode_limit);
+            goto __ERROR;
+        } else {
+            fprintf(stderr,
+                    "Execution limit reached: %llu > %llu\n",
+                    current_bytecode_executed,
+                    self->bytecode_limit);
+            EM_ASM({ self.executionLimitReached = true; });
+            emscripten_exit_with_live_runtime();
+        }
+    }
+
+    const bool is_virtual = byte.op == OP_RETURN_VALUE && byte.arg == BC_RETURN_VIRTUAL;
+    if(self->trace_info.func && !is_virtual) {
+        SourceLocation loc = Frame__source_location(frame);
+        SourceLocation prev_loc = self->trace_info.prev_loc;
+        if(loc.lineno != prev_loc.lineno || loc.src != prev_loc.src) {
+            if(prev_loc.src) PK_DECREF(prev_loc.src);
+            PK_INCREF(loc.src);
+            self->trace_info.prev_loc = loc;
+            self->trace_info.func(frame, TRACE_EVENT_LINE);
         }
     }
 
@@ -232,18 +247,26 @@ __NEXT_STEP:
             /*****************************************/
         case OP_LOAD_FAST: {
             assert(!frame->is_locals_special);
+            py_Name name = c11__getitem(py_Name, &frame->co->varnames, byte.arg);
+            Frame__tracename(frame, name, Frame__source_location(frame), false);
             py_Ref val = &frame->locals[byte.arg];
             if(!py_isnil(val)) {
                 PUSH(val);
                 DISPATCH();
+            } else {
+                const int found = Frame__getglobal(frame, name);
+                if(found) {
+                    PUSH(py_retval());
+                    DISPATCH();
+                }
             }
-            py_Name name = c11__getitem(py_Name, &frame->co->varnames, byte.arg);
             UnboundLocalError(name);
             goto __ERROR;
         }
         case OP_LOAD_NAME: {
             assert(frame->is_locals_special);
             py_Name name = co_names[byte.arg];
+            Frame__tracename(frame, name, Frame__source_location(frame), false);
             // locals
             switch(frame->locals->type) {
                 case tp_locals: {
@@ -288,6 +311,7 @@ __NEXT_STEP:
         }
         case OP_LOAD_NONLOCAL: {
             py_Name name = co_names[byte.arg];
+            Frame__tracename(frame, name, Frame__source_location(frame), false);
             py_Ref tmp = Frame__getclosure(frame, name);
             if(tmp != NULL) {
                 PUSH(tmp);
@@ -310,6 +334,7 @@ __NEXT_STEP:
         }
         case OP_LOAD_GLOBAL: {
             py_Name name = co_names[byte.arg];
+            Frame__tracename(frame, name, Frame__source_location(frame), false);
             int res = Frame__getglobal(frame, name);
             if(res == 1) {
                 PUSH(&self->last_retval);
@@ -326,6 +351,7 @@ __NEXT_STEP:
         }
         case OP_LOAD_ATTR: {
             py_Name name = co_names[byte.arg];
+            Frame__tracename(frame, name, Frame__source_location(frame), false);
             if(py_getattr(TOP(), name)) {
                 py_assign(TOP(), py_retval());
             } else {
@@ -339,6 +365,7 @@ __NEXT_STEP:
             if(!py_isnil(val)) {
                 // LOAD_ATTR
                 py_Name name = co_names[byte.arg];
+                Frame__tracename(frame, name, Frame__source_location(frame), false);
                 if(py_getattr(val, name)) {
                     PUSH(py_retval());
                 } else {
@@ -353,6 +380,7 @@ __NEXT_STEP:
         case OP_LOAD_CLASS_GLOBAL: {
             assert(self->curr_class);
             py_Name name = co_names[byte.arg];
+            Frame__tracename(frame, name, Frame__source_location(frame), false);
             py_Ref tmp = py_getdict(self->curr_class, name);
             if(tmp) {
                 PUSH(tmp);
@@ -376,6 +404,7 @@ __NEXT_STEP:
         case OP_LOAD_METHOD: {
             // [self] -> [unbound, self]
             py_Name name = co_names[byte.arg];
+            Frame__tracename(frame, name, Frame__source_location(frame), false);
             bool ok = py_pushmethod(name);
             if(!ok) {
                 // fallback to getattr
@@ -408,17 +437,30 @@ __NEXT_STEP:
         }
         case OP_STORE_FAST: {
             assert(!frame->is_locals_special);
-            frame->locals[byte.arg] = POPX();
+            py_Name name = c11__getitem(py_Name, &frame->co->varnames, byte.arg);
+            Frame__tracename(frame, name, Frame__source_location(frame), true);
+            // not so fast now...
+            py_Ref local = &frame->locals[byte.arg];
+            if(py_isnil(local) && Frame__getglobal(frame, name) != 0) {
+                Frame__setglobal(frame, name, POP());
+            } else {
+                py_assign(local, POP());
+            }
             DISPATCH();
         }
         case OP_STORE_NAME: {
             assert(frame->is_locals_special);
             py_Name name = co_names[byte.arg];
+            Frame__tracename(frame, name, Frame__source_location(frame), true);
+            // this patch is obviously not very optimal but its ok
+            const bool has_global = Frame__getglobal(frame, name) != 0;
             switch(frame->locals->type) {
                 case tp_locals: {
                     py_Frame* noproxy = frame->locals->_ptr;
                     py_Ref slot = Frame__getlocal_noproxy(noproxy, name);
                     if(slot == NULL) {
+                        // go to store global...
+                        if(has_global) break;
                         UnboundLocalError(name);
                         goto __ERROR;
                     }
@@ -426,7 +468,9 @@ __NEXT_STEP:
                     DISPATCH();
                 }
                 case tp_dict: {
-                    if(!py_dict_setitem(frame->locals, py_name2ref(name), TOP())) goto __ERROR;
+                    py_GlobalRef ref = py_name2ref(name);
+                    if(has_global && py_dict_getitem(frame->locals, ref) == 0) break;
+                    if(!py_dict_setitem(frame->locals, ref, TOP())) goto __ERROR;
                     POP();
                     DISPATCH();
                 }
@@ -441,6 +485,7 @@ __NEXT_STEP:
         }
         case OP_STORE_GLOBAL: {
             py_Name name = co_names[byte.arg];
+            Frame__tracename(frame, name, Frame__source_location(frame), true);
             if(!Frame__setglobal(frame, name, TOP())) goto __ERROR;
             POP();
             DISPATCH();
@@ -448,6 +493,7 @@ __NEXT_STEP:
         case OP_STORE_ATTR: {
             // [val, a] -> a.b = val
             py_Name name = co_names[byte.arg];
+            Frame__tracename(frame, name, Frame__source_location(frame), true);
             if(!py_setattr(TOP(), name, SECOND())) goto __ERROR;
             STACK_SHRINK(2);
             DISPATCH();
@@ -458,6 +504,7 @@ __NEXT_STEP:
             if(!py_isnil(val)) {
                 // [val, a] -> a.b = val
                 py_Name name = co_names[byte.arg];
+                Frame__tracename(frame, name, Frame__source_location(frame), true);
                 if(!py_setattr(val, name, TOP())) goto __ERROR;
                 POP();
                 DISPATCH();
@@ -1176,6 +1223,7 @@ __NEXT_STEP:
         case OP_END_CLASS: {
             // [cls or decorated]
             py_Name name = co_names[byte.arg];
+            Frame__tracename(frame, name, Frame__source_location(frame), true);
             if(!Frame__setglobal(frame, name, TOP())) goto __ERROR;
 
             if(py_istype(TOP(), tp_type)) {
@@ -1201,6 +1249,7 @@ __NEXT_STEP:
         case OP_STORE_CLASS_ATTR: {
             assert(self->curr_class);
             py_Name name = co_names[byte.arg];
+            Frame__tracename(frame, name, Frame__source_location(frame), true);
             // TOP() can be a function, classmethod or custom decorator
             py_setdict(self->curr_class, name, TOP());
             POP();
@@ -1360,6 +1409,16 @@ __ERROR_RE_RAISE:
     } while(0);
 
     int target = Frame__goto_exception_handler(frame, &self->stack, &self->unhandled_exc);
+
+    if(self->trace_info.func && !is_virtual) {
+        SourceLocation loc = Frame__source_location(frame);
+        SourceLocation prev_loc = self->trace_info.prev_loc;
+        if(prev_loc.src) PK_DECREF(prev_loc.src);
+        PK_INCREF(loc.src);
+        self->trace_info.prev_loc = loc;
+        self->trace_info.func(frame, TRACE_EVENT_ERROR);
+    }
+
     if(target >= 0) {
         // 1. Exception can be handled inside the current frame
         DISPATCH_JUMP_ABSOLUTE(target);

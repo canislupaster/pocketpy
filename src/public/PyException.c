@@ -146,9 +146,7 @@ py_Type pk_StopIteration__register() {
     return type;
 }
 
-
-static void c11_sbuf__write_exc(c11_sbuf* self, py_Ref exc) {
-    c11_sbuf__write_cstr(self, "Traceback (most recent call last):\n");
+void c11_sbuf__write_traceback(c11_sbuf* self, py_Ref exc) {
     BaseException* ud = py_touserdata(exc);
 
     for(int i = ud->stacktrace.length - 1; i >= 0; i--) {
@@ -160,6 +158,11 @@ static void c11_sbuf__write_exc(c11_sbuf* self, py_Ref exc) {
                              frame->name ? frame->name->data : NULL);
         c11_sbuf__write_char(self, '\n');
     }
+}
+
+static void c11_sbuf__write_exc(c11_sbuf* self, py_Ref exc) {
+    c11_sbuf__write_cstr(self, "Traceback (most recent call last):\n");
+    c11_sbuf__write_traceback(self, exc);
 
     const char* name = py_tpname(exc->type);
     char* message = safe_stringify_exception(exc);

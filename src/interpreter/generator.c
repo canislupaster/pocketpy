@@ -39,7 +39,7 @@ int generator__iternext(py_Ref self) {
     int locals_offset = ud->frame->locals - ud->frame->p0;
     ud->frame->p0 = py_peek(0);
     ud->frame->locals = ud->frame->p0 + locals_offset;
-    
+
     // restore the context
     py_Ref backup = py_getslot(self, 0);
     int length = py_list_len(backup);

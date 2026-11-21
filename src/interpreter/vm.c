@@ -11,6 +11,7 @@
 #include "pocketpy/pocketpy.h"
 #include <stdbool.h>
 #include <assert.h>
+#include <stdint.h>
 
 static char* pk_default_importfile(const char* path, int* data_size) {
 #if PK_ENABLE_OS
@@ -34,7 +35,7 @@ static void pk_default_print(const char* data) { printf("%s", data); }
 
 static void pk_default_flush() { fflush(stdout); }
 
-static int pk_default_getchr() { return getchar(); }
+static int pk_default_getchr() { return EOF; }
 
 void py_profiler_begin() {
     LineProfiler* lp = &pk_current_vm->line_profiler;
@@ -99,6 +100,10 @@ void VM__ctor(VM* self) {
 
     self->recursion_depth = 0;
     self->max_recursion_depth = 1000;
+
+    self->bytecode_limit = UINT64_MAX;
+    self->bytecode_executed = 0;
+    self->exc_on_bytecode_limit = true;
 
     memset(self->reg, 0, sizeof(self->reg));
 
@@ -243,31 +248,31 @@ void VM__ctor(VM* self) {
 
     py_newnotimplemented(py_emplacedict(self->builtins, py_name("NotImplemented")));
 
-    pk__add_module_stdc();
-    pk__add_module_vmath();
-    pk__add_module_array2d();
+    // pk__add_module_stdc();
+    // pk__add_module_vmath();
+    // pk__add_module_array2d();
 
     // add modules
     pk__add_module_os();
     pk__add_module_sys();
     pk__add_module_io();
     pk__add_module_math();
-    pk__add_module_dis();
-    pk__add_module_random();
+    // pk__add_module_dis();
+    // pk__add_module_random();
     pk__add_module_json();
-    pk__add_module_gc();
-    pk__add_module_time();
-    pk__add_module_easing();
+    // pk__add_module_gc();
+    // pk__add_module_time();
+    // pk__add_module_easing();
     pk__add_module_traceback();
     pk__add_module_enum();
     pk__add_module_inspect();
-    pk__add_module_pickle();
+    // pk__add_module_pickle();
     pk__add_module_base64();
     pk__add_module_importlib();
-    pk__add_module_unicodedata();
+    // pk__add_module_unicodedata();
 
-    py__add_module_periphery();  // optional
-    pk__add_module_pkpy();
+    // py__add_module_periphery();  // optional
+    // pk__add_module_pkpy();
 
     // add python builtins
     do {
@@ -281,19 +286,14 @@ void VM__ctor(VM* self) {
     } while(0);
 
     self->main = py_newmodule("__main__");
+}
 
-    if(py_appcallbacks()->on_vm_ctor) {
-        int index = VM__index(self);
-        py_appcallbacks()->on_vm_ctor(index);
-    }
+void PK_API py_set_limit(uint64_t limit, bool throw_on_limit) {
+    pk_current_vm->bytecode_limit = limit;
+    pk_current_vm->exc_on_bytecode_limit = throw_on_limit;
 }
 
 void VM__dtor(VM* self) {
-    if(py_appcallbacks()->on_vm_dtor) {
-        int index = VM__index(self);
-        py_appcallbacks()->on_vm_dtor(index);
-    }
-
     // reset traceinfo
     py_sys_settrace(NULL, true);
     LineProfiler__dtor(&self->line_profiler);

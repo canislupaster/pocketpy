@@ -22,7 +22,7 @@
 #define c11__abort(...)                                                                            \
     do {                                                                                           \
         fprintf(stderr, __VA_ARGS__);                                                              \
-        putchar('\n');                                                                             \
+        putc('\n', stderr);                                                                        \
         abort();                                                                                   \
     } while(0)
 

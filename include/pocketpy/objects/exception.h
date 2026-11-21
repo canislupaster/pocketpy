@@ -19,3 +19,4 @@ typedef struct BaseException {
 
 char* safe_stringify_exception(py_Ref exc);
 char* formatexc_internal(py_Ref exc);
+void c11_sbuf__write_traceback(c11_sbuf* self, py_Ref exc);

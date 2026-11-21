@@ -75,7 +75,7 @@ static uint32_t mt19937__next_uint32(mt19937* self) {
         int kk;
 
         if(self->mti == N + 1) { /* if init_genrand() has not been called, */
-            int64_t seed = time_ns();
+            int64_t seed = 0;
             mt19937__seed(self, (uint32_t)seed);
             // seed(5489UL); /* a default initial seed is used */
         }
@@ -157,20 +157,18 @@ static bool Random__new__(int argc, py_Ref argv) {
 }
 
 static bool Random__init__(int argc, py_Ref argv) {
-    if(argc == 1) {
-        // do nothing
-    } else if(argc == 2) {
+    if(argc == 2) {
         mt19937* ud = py_touserdata(py_arg(0));
         if(py_istype(py_arg(1), tp_bytes)) {
             // a state returned by `getstate()`; this is how `__reduce__` rebuilds the object
             if(!mt19937__setstate(ud, py_arg(1))) return false;
-        } else if(!py_isnone(&argv[1])) {
+        } else {
             PY_CHECK_ARG_TYPE(1, tp_int);
             py_i64 seed = py_toint(py_arg(1));
             mt19937__seed(ud, (uint32_t)seed);
         }
     } else {
-        return TypeError("Random(): expected 1 or 2 arguments, got %d", argc);
+        return TypeError("Random(): expected 2 arguments, got %d", argc);
     }
     py_newnone(py_retval());
     return true;
@@ -180,12 +178,8 @@ static bool Random_seed(int argc, py_Ref argv) {
     PY_CHECK_ARGC(2);
     mt19937* ud = py_touserdata(py_arg(0));
     py_i64 seed;
-    if(py_isnone(&argv[1])) {
-        seed = time_ns();
-    } else {
-        PY_CHECK_ARG_TYPE(1, tp_int);
-        seed = py_toint(py_arg(1));
-    }
+    PY_CHECK_ARG_TYPE(1, tp_int);
+    seed = py_toint(py_arg(1));
     mt19937__seed(ud, (uint32_t)seed);
     py_newnone(py_retval());
     return true;
@@ -267,7 +261,7 @@ static bool Random_randint(int argc, py_Ref argv) {
 static bool Random_choice(int argc, py_Ref argv) {
     PY_CHECK_ARGC(2);
     mt19937* ud = py_touserdata(py_arg(0));
-    if (py_isstr(py_arg(1))) {
+    if(py_isstr(py_arg(1))) {
         c11_sv sv = py_tosv(py_arg(1));
         int length = c11_sv__u8_length(sv);
         if(length == 0) return IndexError("cannot choose from an empty sequence");
@@ -343,7 +337,7 @@ static bool Random_choices(int argc, py_Ref argv) {
     return true;
 }
 
-void pk__add_module_random() {
+void pk__add_module_random(py_i64 seed) {
     py_Ref mod = py_newmodule("random");
     py_Type type = py_newtype("Random", tp_object, mod, NULL);
 
@@ -364,7 +358,9 @@ void pk__add_module_random() {
     py_bind(py_tpobject(type), "choices(self, population, weights=None, k=1)", Random_choices);
 
     py_Ref inst = py_pushtmp();
-    if(!py_tpcall(type, 0, NULL)) goto __ERROR;
+    py_TValue seed_value;
+    py_newint(&seed_value, seed);
+    if(!py_tpcall(type, 1, &seed_value)) goto __ERROR;
     py_assign(inst, py_retval());
 
 #define ADD_INST_BOUNDMETHOD(name)                                                                 \

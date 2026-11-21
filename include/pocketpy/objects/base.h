@@ -1,10 +1,18 @@
 #pragma once
 
+#include "pocketpy/common/utils.h"
 #include "pocketpy/pocketpy.h"
 
 typedef struct PyObject PyObject;
 typedef struct VM VM;
-extern PK_THREAD_LOCAL VM* pk_current_vm;
+
+[[maybe_unused]] static VM* get_pk_current_vm() {
+    extern PK_THREAD_LOCAL VM* maybe_pk_current_vm;
+    if(!maybe_pk_current_vm) c11__abort("no VM initialized");
+    return maybe_pk_current_vm;
+}
+
+#define pk_current_vm get_pk_current_vm()
 
 typedef struct py_TValue {
     py_Type type;

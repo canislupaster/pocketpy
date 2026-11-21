@@ -60,6 +60,10 @@ typedef struct VM {
     int recursion_depth;
     int max_recursion_depth;
 
+    bool exc_on_bytecode_limit;
+    uint64_t bytecode_executed;
+    uint64_t bytecode_limit;
+
     py_TValue reg[14];  // users' registers
     void* ctx;          // user-defined context
 
@@ -67,7 +71,7 @@ typedef struct VM {
 
     py_StackRef curr_class;
     py_StackRef curr_function;
-    
+
     TraceInfo trace_info;
     WatchdogInfo watchdog_info;
     LineProfiler line_profiler;
@@ -80,7 +84,6 @@ typedef struct VM {
 
 void VM__ctor(VM* self);
 void VM__dtor(VM* self);
-int VM__index(VM* self);
 
 void VM__push_frame(VM* self, py_Frame* frame);
 void VM__pop_frame(VM* self);

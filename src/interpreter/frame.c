@@ -3,6 +3,7 @@
 #include "pocketpy/interpreter/vm.h"
 #include "pocketpy/objects/base.h"
 #include "pocketpy/objects/codeobject.h"
+#include "pocketpy/objects/namedict.h"
 #include "pocketpy/pocketpy.h"
 #include <stdbool.h>
 #include <assert.h>
@@ -31,6 +32,25 @@ NameDict* FastLocals__to_namedict(py_TValue* locals, const CodeObject* co) {
     return dict;
 }
 
+void Frame__tracename(py_Frame* self, py_Name name, SourceLocation src, bool store) {
+    if(src.src != self->co->src) { return; }
+    py_Ref locations = self->p0 + self->location_offset;
+
+    int ret = py_dict_getitem_by_int(locations, src.lineno);
+    assert(ret != -1);
+    if(ret == 0)
+        py_newdict(py_pushtmp());
+    else
+        py_push(py_retval());
+
+    bool ok =
+        py_dict_setitem_by_str(py_peek(-1), py_name2str(name), store ? py_True() : py_False());
+    assert(ok);
+    py_dict_setitem_by_int(locations, src.lineno, py_peek(-1));
+
+    py_pop();
+}
+
 py_Frame* Frame__new(const CodeObject* co,
                      py_StackRef p0,
                      py_GlobalRef module,
@@ -52,6 +72,20 @@ py_Frame* Frame__new(const CodeObject* co,
     self->is_locals_special = is_locals_special;
     self->ip = -1;
     c11_vector__ctor(&self->exc_stack, sizeof(FrameExcInfo));
+
+    py_Ref locationdict = py_pushtmp();
+    py_newdict(locationdict);
+    self->location_offset = locationdict - p0;
+
+    if(!self->is_locals_special) {
+        c11__foreach(c11_smallmap_n2d_KV, &co->varnames_inv, entry) {
+            py_Ref val = &locals[entry->value];
+            if(!py_isnil(val)) {
+                Frame__tracename(self, entry->key, Frame__source_location(self), true);
+            }
+        }
+    }
+
     return self;
 }
 

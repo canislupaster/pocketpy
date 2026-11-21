@@ -44,3 +44,5 @@ tmp/
 profiler_report.json
 
 tmp/
+
+compile_flags.txt

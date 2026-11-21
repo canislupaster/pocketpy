@@ -1,3 +1,4 @@
+#include "pocketpy/objects/base.h"
 #include "pocketpy/objects/codeobject.h"
 #include "pocketpy/pocketpy.h"
 
@@ -7,13 +8,13 @@
 #include "pocketpy/interpreter/vm.h"
 #include <stdlib.h>
 
-PK_THREAD_LOCAL VM* pk_current_vm;
+#include <emscripten/emscripten.h>
+
+VM* maybe_pk_current_vm;
 
 static bool pk_initialized;
 static bool pk_finalized;
 
-static VM pk_default_vm;
-static VM* pk_all_vm[16];
 static py_TValue _True, _False, _None, _NIL;
 static py_AppCallbacks pk_app_callbacks = {
     .malloc = malloc,
@@ -51,77 +52,39 @@ void py_initialize() {
     _Static_assert(sizeof(float) == 4, "");
     _Static_assert(sizeof(double) == 8, "");
 
-    pk_current_vm = pk_all_vm[0] = &pk_default_vm;
-
     // initialize some convenient references
     py_newbool(&_True, true);
     py_newbool(&_False, false);
     py_newnone(&_None);
     py_newnil(&_NIL);
-    VM__ctor(&pk_default_vm);
 
     pk_initialized = true;
+}
+
+void* py_createvm() {
+    VM* vm = py_malloc(sizeof(VM));
+    memset(vm, 0, sizeof(VM));
+    py_switchvm(vm);
+    VM__ctor(vm);
+    return vm;
+}
+
+void PK_API py_switchvm(void* vm) {
+    if(!vm) c11__abort("cannot switch to NULL vm!");
+    maybe_pk_current_vm = vm;
+}
+
+void PK_API freevm() {
+    VM__dtor(pk_current_vm);
+    py_free(pk_current_vm);
+    maybe_pk_current_vm = NULL;
 }
 
 void py_finalize() {
     if(pk_finalized) c11__abort("py_finalize() can only be called once!");
     pk_finalized = true;
-
-    for(int i = 1; i < 16; i++) {
-        VM* vm = pk_all_vm[i];
-        if(vm) {
-            // temp fix https://github.com/pocketpy/pocketpy/issues/315
-            // TODO: refactor VM__ctor and VM__dtor
-            pk_current_vm = vm;
-            VM__dtor(vm);
-            py_free(vm);
-        }
-    }
-    pk_current_vm = &pk_default_vm;
-    VM__dtor(&pk_default_vm);
-    pk_current_vm = NULL;
-
     pk_names_finalize();
 }
-
-int VM__index(VM* self) {
-    for(int i = 0; i < 16; i++) {
-        if(pk_all_vm[i] == self) return i;
-    }
-    return -1;
-}
-
-int py_currentvm() { return VM__index(pk_current_vm); }
-
-void py_switchvm(int index) {
-    if(index < 0 || index >= 16) c11__abort("invalid vm index");
-    if(!pk_all_vm[index]) {
-        pk_current_vm = pk_all_vm[index] = py_malloc(sizeof(VM));
-        memset(pk_current_vm, 0, sizeof(VM));
-        VM__ctor(pk_all_vm[index]);
-    } else {
-        pk_current_vm = pk_all_vm[index];
-    }
-}
-
-void py_resetvm() {
-    VM* vm = pk_current_vm;
-    VM__dtor(vm);
-    memset(vm, 0, sizeof(VM));
-    VM__ctor(vm);
-}
-
-void py_resetallvm() {
-    for(int i = 0; i < 16; i++) {
-        py_switchvm(i);
-        py_resetvm();
-    }
-    py_switchvm(0);
-}
-
-void* py_getvmctx() { return pk_current_vm->ctx; }
-
-void py_setvmctx(void* ctx) { pk_current_vm->ctx = ctx; }
 
 py_Callbacks* py_callbacks() { return &pk_current_vm->callbacks; }
 
@@ -147,6 +110,29 @@ void py_sys_settrace(py_TraceFunc func, bool reset) {
         info->prev_loc.src = NULL;
     }
     info->prev_loc.lineno = -1;
+}
+
+static void _js_tracefunc(py_Frame* frame, enum py_TraceEvent event) {
+    const char* const event_name = event == TRACE_EVENT_LINE    ? "line"
+                                   : event == TRACE_EVENT_POP   ? "pop"
+                                   : event == TRACE_EVENT_ERROR ? "error"
+                                                                : "push";
+    // clang-format off
+    EM_ASM(({
+        self.value = { type: UTF8ToString($0), frame: $1 };
+    }), event_name, frame);
+    // clang-format on
+    void (*f)() = get_pk_current_vm()->ctx;
+    f();
+}
+
+void py_sys_settrace_js(void (*f)()) {
+    get_pk_current_vm()->ctx = f;
+    py_sys_settrace(&_js_tracefunc, true);
+}
+
+void py_gc_maybe_collect() {
+    if(pk_current_vm->heap.gc_enabled) ManagedHeap__collect_hint(&pk_current_vm->heap);
 }
 
 int py_gc_collect() {

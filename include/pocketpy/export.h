@@ -12,8 +12,9 @@
     #define PY_SYS_PLATFORM     0
     #define PY_SYS_PLATFORM_STRING "win32"
 #elif __EMSCRIPTEN__
-    #define PK_API
-    #define PK_EXPORT
+    #include <emscripten/emscripten.h>
+    #define PK_API EMSCRIPTEN_KEEPALIVE
+    #define PK_EXPORT EMSCRIPTEN_KEEPALIVE
     #define PY_SYS_PLATFORM     1
     #define PY_SYS_PLATFORM_STRING "emscripten"
 #elif __APPLE__

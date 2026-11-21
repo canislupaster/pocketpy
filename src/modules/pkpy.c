@@ -48,12 +48,6 @@ static bool pkpy_memory_usage_info(int argc, py_Ref argv) {
     return true;
 }
 
-static bool pkpy_currentvm(int argc, py_Ref argv) {
-    PY_CHECK_ARGC(0);
-    py_newint(py_retval(), py_currentvm());
-    return true;
-}
-
 #if PK_ENABLE_WATCHDOG
 void py_watchdog_begin(py_i64 timeout) {
     WatchdogInfo* info = &pk_current_vm->watchdog_info;
@@ -483,8 +477,6 @@ void pk__add_module_pkpy() {
 
     py_bindfunc(mod, "memory_usage", pkpy_memory_usage);
     py_bindfunc(mod, "memory_usage_info", pkpy_memory_usage_info);
-
-    py_bindfunc(mod, "currentvm", pkpy_currentvm);
 
 #if PK_ENABLE_WATCHDOG
     py_bindfunc(mod, "watchdog_begin", pkpy_watchdog_begin);

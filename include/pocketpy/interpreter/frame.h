@@ -30,6 +30,10 @@ typedef struct py_Frame {
     bool is_locals_special;
     int ip;
     c11_vector /*T=FrameExcInfo*/ exc_stack;
+
+    // dict of line no to set of names (dict to true if store, else false)
+    // offset vs p0
+    int location_offset;
 } py_Frame;
 
 typedef struct SourceLocation {
@@ -38,12 +42,13 @@ typedef struct SourceLocation {
 } SourceLocation;
 
 py_Frame* Frame__new(const CodeObject* co,
-                  py_StackRef p0,
-                  py_GlobalRef module,
-                  py_Ref globals,
-                  py_Ref locals,
-                  bool is_locals_special);
+                     py_StackRef p0,
+                     py_GlobalRef module,
+                     py_Ref globals,
+                     py_Ref locals,
+                     bool is_locals_special);
 void Frame__delete(py_Frame* self);
+void Frame__tracename(py_Frame* self, py_Name name, SourceLocation src, bool store);
 
 int Frame__lineno(const py_Frame* self);
 int Frame__iblock(const py_Frame* self);

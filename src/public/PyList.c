@@ -267,13 +267,13 @@ static bool list_extend(int argc, py_Ref argv) {
         c11_vector__extend(self, p, length);
     } else {
         // get iterator
-        if (!py_iter(py_arg(1))) return false;
+        if(!py_iter(py_arg(1))) return false;
         py_StackRef tmp_iter = py_pushtmp();
         py_assign(tmp_iter, py_retval());
         while(true) {
             int res = py_next(tmp_iter);
-            if (res == 0) break;
-            if (res == -1) return false;
+            if(res == 0) break;
+            if(res == -1) return false;
             assert(res == 1);
             c11_vector__push(py_TValue, self, *py_retval());
         }
@@ -416,11 +416,7 @@ static bool list_sort(int argc, py_Ref argv) {
     py_Ref key = py_arg(1);
     if(py_isnone(key)) key = NULL;
 
-    bool ok = c11__stable_sort(self->data,
-                               self->length,
-                               sizeof(py_TValue),
-                               lt_with_key,
-                               key);
+    bool ok = c11__stable_sort(self->data, self->length, sizeof(py_TValue), lt_with_key, key);
     if(!ok) return false;
 
     PY_CHECK_ARG_TYPE(2, tp_bool);

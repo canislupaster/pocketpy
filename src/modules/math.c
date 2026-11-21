@@ -16,16 +16,17 @@
         PY_CHECK_ARGC(1);                                                                          \
         if(py_isint(py_arg(0))) {                                                                  \
             py_newint(py_retval(), py_toint(py_arg(0)));                                           \
-            return true;                                                                          \
-        }                                                                                         \
+            return true;                                                                           \
+        }                                                                                          \
         double x;                                                                                  \
         if(!py_castfloat(py_arg(0), &x)) return false;                                             \
-        double rounded = func(x);                                                                 \
-        /* Keep integer results when representable; never cast NaN/Inf or an out-of-range value. */ \
+        double rounded = func(x);                                                                  \
+        /* Keep integer results when representable; never cast NaN/Inf or an out-of-range value.   \
+         */                                                                                        \
         if(rounded >= -0x1p63 && rounded < 0x1p63)                                                 \
             py_newint(py_retval(), (py_i64)rounded);                                               \
-        else                                                                                      \
-            py_newfloat(py_retval(), rounded);                                                    \
+        else                                                                                       \
+            py_newfloat(py_retval(), rounded);                                                     \
         return true;                                                                               \
     }
 
@@ -205,6 +206,7 @@ void pk__add_module_math() {
     py_bindfunc(mod, "log10", math_log10);
 
     py_bindfunc(mod, "pow", math_pow);
+    py_bindfunc(py_getmodule("builtins"), "pow", math_pow);
     py_bindfunc(mod, "sqrt", math_sqrt);
     py_bindfunc(mod, "cbrt", math_cbrt);
 

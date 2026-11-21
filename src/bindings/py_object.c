@@ -39,7 +39,7 @@ static bool object__repr__(int argc, py_Ref argv) {
     c11_sbuf buf;
     c11_sbuf__ctor(&buf);
     if(argv->is_ptr) {
-        pk_sprintf(&buf, "<%t object at %p>", argv->type, argv->_obj);
+        pk_sprintf(&buf, "<%t object>", argv->type);
     } else {
         pk_sprintf(&buf, "<%t trivial object>", argv->type);
     }
@@ -131,9 +131,7 @@ static bool type__subclasses__(int argc, py_Ref argv) {
 
     for(py_Type i = 1; i < pk_current_vm->types.length; i++) {
         py_TypeInfo* ti = pk_typeinfo(i);
-        if(ti->base == base_ti->index) {
-            py_list_append(py_retval(), &ti->self);
-        }
+        if(ti->base == base_ti->index) { py_list_append(py_retval(), &ti->self); }
     }
     return true;
 }
@@ -141,7 +139,8 @@ static bool type__subclasses__(int argc, py_Ref argv) {
 void pk_object__register() {
     py_bindmagic(tp_object, __new__, pk__object_new);
 
-    py_bindmagic(tp_object, __hash__, object__hash__);
+    // py_bindmagic(tp_object, __hash__, object__hash__);
+    py_setdict(py_tpobject(tp_object), __hash__, py_None());
     py_bindmagic(tp_object, __eq__, object__eq__);
     py_bindmagic(tp_object, __ne__, object__ne__);
     py_bindmagic(tp_object, __repr__, object__repr__);

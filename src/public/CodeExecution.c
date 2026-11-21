@@ -14,10 +14,10 @@ py_Type pk_code__register() {
 }
 
 static bool _py_compile(CodeObject* out,
-                 const char* source,
-                 const char* filename,
-                 enum py_CompileMode mode,
-                 bool is_dynamic) {
+                        const char* source,
+                        const char* filename,
+                        enum py_CompileMode mode,
+                        bool is_dynamic) {
     VM* vm = pk_current_vm;
     SourceData_ src = SourceData__rcnew(source, filename, mode, is_dynamic);
     Error* err = pk_compile(src, out);

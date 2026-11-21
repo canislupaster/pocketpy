@@ -7,7 +7,6 @@
 #include "pocketpy/interpreter/vm.h"
 #include "pocketpy/common/_generated.h"
 
-
 py_Ref py_getmodule(const char* path) {
     VM* vm = pk_current_vm;
     return BinTree__try_get(&vm->modules, (void*)path);
@@ -19,7 +18,7 @@ static py_Ref pk_newmodule(const char* path, bool is_init) {
     if(pathv.size == 0) c11__abort("module path cannot be empty");
 
     py_ModuleInfo* mi = py_newobject(py_retval(), tp_module, -1, sizeof(py_ModuleInfo));
-    
+
     int last_dot = c11_sv__rindex(pathv, '.');
     if(last_dot == -1 || is_init) {
         mi->package = c11_string__new(path);
@@ -47,9 +46,7 @@ static py_Ref pk_newmodule(const char* path, bool is_init) {
     return retval;
 }
 
-py_Ref py_newmodule(const char* path) {
-    return pk_newmodule(path, false);
-}
+py_Ref py_newmodule(const char* path) { return pk_newmodule(path, false); }
 
 static void py_ModuleInfo__dtor(py_ModuleInfo* mi) {
     c11_string__delete(mi->package);
@@ -103,7 +100,7 @@ int py_import(const char* path_cstr) {
 
         c11_vector /* T=c11_sv */ cpnts = c11_sv__split(package_sv, '.');
         for(int i = 1; i < dot_count; i++) {
-            if(cpnts.length == 0){
+            if(cpnts.length == 0) {
                 ImportError("attempted relative import beyond top-level package");
                 return -1;
             }
@@ -214,7 +211,7 @@ int py_import(const char* path_cstr) {
 __SUCCESS:
     do {
     } while(0);
-    
+
     py_GlobalRef mod = pk_newmodule(path_cstr, is_init);
 
     bool ok;

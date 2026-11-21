@@ -10,7 +10,6 @@
 #include "pocketpy/interpreter/bindings.h"
 #include "pocketpy/common/_generated.h"
 
-
 static bool builtins_exit(int argc, py_Ref argv) {
     int code = 0;
     if(argc > 1) return TypeError("exit() takes at most 1 argument");
@@ -175,7 +174,8 @@ static bool builtins_round(int argc, py_Ref argv) {
         }
         // py_f64 factor = dmath_exp10(ndigits);
         py_f64 factor = 1.0;
-        for(int i = 0; i < ndigits; i++) factor *= 10.0;
+        for(int i = 0; i < ndigits; i++)
+            factor *= 10.0;
         py_newfloat(py_retval(), (py_i64)(x * factor + offset) / factor);
         return true;
     }
@@ -548,7 +548,7 @@ py_GlobalRef pk_builtins__register() {
 
     py_bindfunc(builtins, "chr", builtins_chr);
     py_bindfunc(builtins, "ord", builtins_ord);
-    py_bindfunc(builtins, "id", builtins_id);
+    // py_bindfunc(builtins, "id", builtins_id);
 
     py_bindfunc(builtins, "globals", builtins_globals);
     py_bindfunc(builtins, "locals", builtins_locals);
@@ -603,7 +603,7 @@ static bool function__name__(int argc, py_Ref argv) {
 }
 
 static bool function__repr__(int argc, py_Ref argv) {
-    // <function f at 0x10365b9c0>
+    // <function f at main.py:1-3>
     PY_CHECK_ARGC(1);
     Function* func = py_touserdata(py_arg(0));
     c11_sbuf buf;
@@ -611,7 +611,11 @@ static bool function__repr__(int argc, py_Ref argv) {
     c11_sbuf__write_cstr(&buf, "<function ");
     c11_sbuf__write_cstr(&buf, func->decl->code.name->data);
     c11_sbuf__write_cstr(&buf, " at ");
-    c11_sbuf__write_ptr(&buf, func);
+    c11_sbuf__write_cstr(&buf, func->decl->code.src->filename->data);
+    c11_sbuf__write_char(&buf, ':');
+    c11_sbuf__write_int(&buf, func->decl->code.start_line);
+    c11_sbuf__write_char(&buf, '-');
+    c11_sbuf__write_int(&buf, func->decl->code.end_line);
     c11_sbuf__write_char(&buf, '>');
     c11_sbuf__py_submit(&buf, py_retval());
     return true;
